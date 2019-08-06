@@ -14,13 +14,15 @@ First, let's look at a schematic of the processor datapath. Below is my own draw
 
 (Oops, I forgot to draw the register file. I'll fix that later)
 
+## Controller FSM
+
 The controller is a simple-ish FSM which correctly sets all the select and enable lines in the datapath, depending on the instruction. Here is a quick-n-dirty drawing of the state transition diagram:
 
 ![Ugly state diagram](https://github.com/esophagus-now/fpga-bpf/raw/nodiv/Figures/BPF%20CPU%20State%20diagram.png)
 
 Now, one thing that has always confused me is that processors have a separate "decode" state. So, in my controller, the state which I call "decode" actually performs the first step of the instruction that was just fetched. 
 
-## Everything except the complicated logic
+### Everything except the complicated logic
 
 The following code is taken from `bpfvm_ctrl.v` and should represent the FSM diagram from above.
 
@@ -88,7 +90,7 @@ Now we go into the `case(state)` statement.
 - If we are in the `write_mem_to_X` state, we select the packet memory on X's multiplexer and set `X_en` high. By the next clock cycle, `X` will have the correct value. We could apply the same fetching optimization here.
 - If we are in the `msh_write_mem_to_X` state, we select the `(packet memory & 0xF) << 2` input on X's multiplexer and set `X_en` high. By the next clock cycle, `X` will have the correct value. We could apply the same fetching optimization here. No, I don't know why this is a separate instruction.
 
-## The complicated logic
+### The complicated logic
 
 A summary of the "complicated outputs" and the next state logic is given in the following table
 
