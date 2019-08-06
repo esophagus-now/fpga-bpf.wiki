@@ -26,56 +26,57 @@ Now, one thing that has always confused me is that processors have a separate "d
 
 The following code is taken from `bpfvm_ctrl.v` and should represent the FSM diagram from above.
 
-	always @(posedge clk) begin
-	    //TODO: reset logic
-	    state <= next_state;
-	end
-	    
-	always @(*) begin
-		{A_en, X_en, PC_en, PC_rst,
-		regfile_wr_en, packet_mem_rd_en, 
-		inst_mem_rd_en, accept, reject} = 0;	//Reset "dangerous" control bus lines to 0
-								//Note the use of the blocking assignment
-		case (state)
-		//TODO: logic for the rst line
-			reset: begin
-				if (mem_ready) next_state = fetch;
-				else next_state = reset;
-			end fetch: begin
-				PC_sel = `PC_SEL_PLUS_1; //Select PC+1
-				PC_en = 1'b1;   //Update PC
-				inst_mem_rd_en = 1'b1; //Enable reading from memory
-					
-				next_state = decode; //Need to wait a cycle for memory read
-			end decode: begin
-					<<<COMPLICATED LOGIC>>>
-			end write_mem_to_A: begin
-				A_en = 1'b1;
-				A_sel = `A_SEL_PACKET_MEM;
-				next_state = fetch;
-			end write_ALU_to_A: begin
-				A_en = 1'b1;
-				A_sel = `A_SEL_ALU;
-				next_state = fetch;
-			end write_mem_to_X: begin
-				X_en = 1'b1;
-				X_sel = `X_SEL_PACKET_MEM;
-				next_state = fetch;
-			end msh_write_mem_to_X: begin
-				X_en = 1'b1;
-				X_sel = `X_SEL_MSH;
-				next_state = fetch;
-			end countdown: begin
-				//This is used to wait for long ALU operations
-				delay_count = delay_count - 1;
-				if (delay_count == 0) begin
-					next_state = dest_state_after_countdown;
-				end
+```verilog
+always @(posedge clk) begin
+    //TODO: reset logic
+    state <= next_state;
+end
+    
+always @(*) begin
+	{A_en, X_en, PC_en, PC_rst,
+	regfile_wr_en, packet_mem_rd_en, 
+	inst_mem_rd_en, accept, reject} = 0;	//Reset "dangerous" control bus lines to 0
+							//Note the use of the blocking assignment
+	case (state)
+	//TODO: logic for the rst line
+		reset: begin
+			if (mem_ready) next_state = fetch;
+			else next_state = reset;
+		end fetch: begin
+			PC_sel = `PC_SEL_PLUS_1; //Select PC+1
+			PC_en = 1'b1;   //Update PC
+			inst_mem_rd_en = 1'b1; //Enable reading from memory
+				
+			next_state = decode; //Need to wait a cycle for memory read
+		end decode: begin
+			<<<COMPLICATED LOGIC>>>
+		end write_mem_to_A: begin
+			A_en = 1'b1;
+			A_sel = `A_SEL_PACKET_MEM;
+			next_state = fetch;
+		end write_ALU_to_A: begin
+			A_en = 1'b1;
+			A_sel = `A_SEL_ALU;
+			next_state = fetch;
+		end write_mem_to_X: begin
+			X_en = 1'b1;
+			X_sel = `X_SEL_PACKET_MEM;
+			next_state = fetch;
+		end msh_write_mem_to_X: begin
+			X_en = 1'b1;
+			X_sel = `X_SEL_MSH;
+			next_state = fetch;
+		end countdown: begin
+			//This is used to wait for long ALU operations
+			delay_count = delay_count - 1;
+			if (delay_count == 0) begin
+				next_state = dest_state_after_countdown;
 			end
-		endcase
-	end    
-
-The bit that says `<<<COMPLICATED LOGIC>>>` are the almost 200 lines of spaghetti code it takes to write that big table in Verilog. But with that hidden away, we can take a look at what's in here, and make sure it matches the FSM diagram.
+		end
+	endcase
+end    
+```
+The bit that says `<<<COMPLICATED LOGIC>>>` is almost 200 lines of spaghetti code needed to write that big table in Verilog. But with that hidden away, we can take a look at what's in here, and make sure it matches the FSM diagram.
 
 First, we have an `always @(posedge clk)` block that updates the state at each clock cycle. As you can see, I haven't bothered with the reset logic yet, but I'll have to do it eventually.
 
@@ -131,182 +132,187 @@ A summary of the "complicated outputs" and the next state logic is given in the 
 
 So yeah it's pretty messy. But, as far as I know there isn't really a much better to do it, so our job now is to go through the Verilog and make sure that what we wrote corresponds to what we want. Remember the `<<<COMPLICATED LOGIC>>>` stuff? Well, it looks like this:
 
-	<<<COMPLICATED LOGIC>>> = 
-	case (opcode_class)
-		`BPF_LD: begin 
-			<<<LD code>>>
-		end `BPF_LDX: begin //LDX
-			<<<LDX code>>>
-		end `BPF_ST: begin //ST
-			//scratch_mem[imm] = A
-			regfile_wr_en = 1'b1;
-			regfile_sel = `REGFILE_IN_A;
-			//Note that datapath already takes care of regfile address
-				
-			next_state = fetch;
-		end `BPF_STX: begin //STX
-			//scratch_mem[imm] = X
-			regfile_wr_en = 1'b1;
-			regfile_sel = `REGFILE_IN_X;
-			//Note that datapath already takes care of regfile address
-				
-			next_state = fetch;
-		end `BPF_ALU: begin //ALU
-			//Here we have A op= [X|K], with the exception of the NOT operator
-			//It so happens that ALU_sel and B_sel are already taken care of.
-			//The only thing I really want to do now is make sure enough clock
-			//cycles go by.
-			A_sel = `A_SEL_ALU;
-				
-			//Assume +,-,|,&,^ are single-cycle
-			//Assume <<, >>, *, /, % take 32 cycles
-			case (ALU_sel)
-				`BPF_ADD,`BPF_SUB, `BPF_OR, `BPF_AND, `BPF_XOR:
-					next_state = write_ALU_to_A;
-				default: begin
-					delay_count = 'd31;
-					dest_state_after_countdown = write_ALU_to_A;
-						
-					next_state = countdown;
-				end
-			endcase
-		end `BPF_JMP: begin //JMP
-			//Except for JA, all the jump types use A and B in the ALU
-			//It so happens that B is already selected correctly
+```verilog
+<<<COMPLICATED LOGIC>>> = 
+case (opcode_class)
+	`BPF_LD: begin //LD
+		<<<LD CODE>>>
+	end `BPF_LDX: begin //LDX
+		<<<LDX CODE>>>
+	end `BPF_ST: begin //ST
+		//scratch_mem[imm] = A
+		regfile_wr_en = 1'b1;
+		regfile_sel = `REGFILE_IN_A;
+		//Note that datapath already takes care of regfile address
 			
-			if (jmp_type == `BPF_JA) begin
-				PC_sel = `PC_SEL_PLUS_IMM;
-			end else if (
-				(jmp_type == `BPF_JEQ && eq) ||
-				(jmp_type == `BPF_JGT && gt) ||
-				(jmp_type == `BPF_JGE && ge) ||
-				(jmp_type == `BPF_JSET && set)
-			) begin
-				PC_sel = `PC_SEL_PLUS_JT;
-			end else begin
-				PC_sel = `PC_SEL_PLUS_JF;
+		next_state = fetch;
+	end `BPF_STX: begin //STX
+		//scratch_mem[imm] = X
+		regfile_wr_en = 1'b1;
+		regfile_sel = `REGFILE_IN_X;
+		//Note that datapath already takes care of regfile address
+			
+		next_state = fetch;
+	end `BPF_ALU: begin //ALU
+		//Here we have A op= [X|K], with the exception of the NOT operator
+		//It so happens that ALU_sel and B_sel are already taken care of.
+		//The only thing I really want to do now is make sure enough clock
+		//cycles go by.
+		A_sel = `A_SEL_ALU;
+			
+		//Assume +,-,|,&,^ are single-cycle
+		//Assume <<, >>, *, /, % take 32 cycles
+		case (ALU_sel)
+			`BPF_ADD,`BPF_SUB, `BPF_OR, `BPF_AND, `BPF_XOR:
+				next_state = write_ALU_to_A;
+			default: begin
+				delay_count = 'd31;
+				dest_state_after_countdown = write_ALU_to_A;
+					
+				next_state = countdown;
 			end
-			PC_en = 1'b1;
-				
-			next_state = fetch;
-		end `BPF_RET: begin //RET
-			//I hope Vivado is smart enough to optimize this
-				
-			if (retval == `RET_IMM && !imm_is_zero) begin
-				accept = 1;
-			end else if (retval == `RET_X && !X_is_zero) begin
-				accept = 1;
-			end else if (retval == `RET_A && !A_is_zero) begin
-				accept = 1;
-			end else begin
-				reject = 1;
-			end
-				
-			next_state = reset;
-				
-		end `BPF_MISC: begin //MISC
-			if (miscop == 0) begin //TAX
-				X_sel = `X_SEL_A;
-				X_en = 1'b1;
-			end else begin //TXA
-				A_sel = `A_SEL_X;
-				A_en = 1'b1;
-			end
-				
-			next_state = fetch;
-		end default: begin
-			next_state = reset; //ERROR!
+		endcase
+	end `BPF_JMP: begin //JMP
+		//Except for JA, all the jump types use A and B in the ALU
+		//It so happens that B is already selected correctly
+		
+		if (jmp_type == `BPF_JA) begin
+			PC_sel = `PC_SEL_PLUS_IMM;
+		end else if (
+			(jmp_type == `BPF_JEQ && eq) ||
+			(jmp_type == `BPF_JGT && gt) ||
+			(jmp_type == `BPF_JGE && ge) ||
+			(jmp_type == `BPF_JSET && set)
+		) begin
+			PC_sel = `PC_SEL_PLUS_JT;
+		end else begin
+			PC_sel = `PC_SEL_PLUS_JF;
 		end
-	endcase
+		PC_en = 1'b1;
+			
+		next_state = fetch;
+	end `BPF_RET: begin //RET
+		//I hope Vivado is smart enough to optimize this
+			
+		if (retval == `RET_IMM && !imm_is_zero) begin
+			accept = 1;
+		end else if (retval == `RET_X && !X_is_zero) begin
+			accept = 1;
+		end else if (retval == `RET_A && !A_is_zero) begin
+			accept = 1;
+		end else begin
+			reject = 1;
+		end
+			
+		next_state = reset;
+			
+	end `BPF_MISC: begin //MISC
+		if (miscop == 0) begin //TAX
+			X_sel = `X_SEL_A;
+			X_en = 1'b1;
+		end else begin //TXA
+			A_sel = `A_SEL_X;
+			A_en = 1'b1;
+		end
+			
+		next_state = fetch;
+	end default: begin
+		next_state = reset; //ERROR!
+	end
+endcase
+```
 
 [TODO: talk about the above code]
 
 And finally, here are the last few bits of code needed to finish the controller:
 
-	<<<LD code>>> =
-	
-	//Does this LD use the immediate, packet memory, scratch memory, or length?
-	if (addr_type == `BPF_IMM) begin //immediate
-		A_sel = `A_SEL_IMM;
-		A_en = 1'b1;
-			
-		next_state = fetch;
-	end else if (addr_type == `BPF_MEM) begin //scratch memory
-		//Note that datapath already takes care of regfile address
-		A_sel = `A_SEL_MEM;
-		A_en = 1'b1;
-			
-		next_state = fetch; //We can get away with this because I'm using
-		//distributed RAM ("asynchronous" reads) in the register file
-		//That is, I don't need to wait a clock cycle for the data to be
-		//ready.
-	end else if (addr_type == `BPF_LEN) begin
-		A_sel = `A_SEL_LEN;
-		A_en = 1'b1;
-			
-		next_state = fetch;
-	end else if (addr_type == `BPF_ABS) begin //packet memory, absolute addressing
-		addr_sel = `PACK_ADDR_ABS;
-		packet_mem_rd_en = 1'b1;
-		//transfer size already taken care of
-			
-		next_state = write_mem_to_A;
-	end else if (addr_type == `BPF_IND) begin //packet memory, indirect addressing
-		addr_sel = `PACK_ADDR_IND;
-		packet_mem_rd_en = 1'b1;
-		//transfer size already taken care of
-			
-		next_state = write_mem_to_A;
-	end else begin
-		//This is an error
-		next_state = reset;
-	end
+```verilog
+<<<LD CODE>>> =
+
+//Does this LD use the immediate, packet memory, scratch memory, or length?
+if (addr_type == `BPF_IMM) begin //immediate
+	A_sel = `A_SEL_IMM;
+	A_en = 1'b1;
+		
+	next_state = fetch;
+end else if (addr_type == `BPF_MEM) begin //scratch memory
+	//Note that datapath already takes care of regfile address
+	A_sel = `A_SEL_MEM;
+	A_en = 1'b1;
+		
+	next_state = fetch; //We can get away with this because I'm using
+	//distributed RAM ("asynchronous" reads) in the register file
+	//That is, I don't need to wait a clock cycle for the data to be
+	//ready.
+end else if (addr_type == `BPF_LEN) begin
+	A_sel = `A_SEL_LEN;
+	A_en = 1'b1;
+		
+	next_state = fetch;
+end else if (addr_type == `BPF_ABS) begin //packet memory, absolute addressing
+	addr_sel = `PACK_ADDR_ABS;
+	packet_mem_rd_en = 1'b1;
+	//transfer size already taken care of
+		
+	next_state = write_mem_to_A;
+end else if (addr_type == `BPF_IND) begin //packet memory, indirect addressing
+	addr_sel = `PACK_ADDR_IND;
+	packet_mem_rd_en = 1'b1;
+	//transfer size already taken care of
+		
+	next_state = write_mem_to_A;
+end else begin
+	//This is an error
+	next_state = reset;
+end
+```
 
 along with
+```verilog
+<<<LDX CODE>>> = 
 
-	<<<LDX code>>> = 
-	
-	//Does this use the immediate, packet memory, scratch memory, or length?
-	if (addr_type == `BPF_IMM) begin //immediate
-		X_sel = `X_SEL_IMM;
-		X_en = 1'b1;
-			
-		next_state = fetch;
-	end else if (addr_type == `BPF_MEM) begin //scratch memory
-		//Note that datapath already takes care of regfile address
-		X_sel = `X_SEL_MEM;
-		X_en = 1'b1;
-			
-		next_state = fetch; //We can get away with this because I'm using
-		//distributed RAM ("asynchronous" reads) in the register file
-		//That is, I don't need to wait a clock cycle for the data to be
-		//ready.
-	end else if (addr_type == `BPF_LEN) begin
-		X_sel = `X_SEL_LEN;
-		X_en = 1'b1;
-			
-		next_state = fetch;
-	end else if (addr_type == `BPF_ABS) begin //packet memory, absolute addressing
-		addr_sel = `PACK_ADDR_ABS;
-		packet_mem_rd_en = 1'b1;
-		//transfer size already taken care of
-			
-		next_state = write_mem_to_X;
-	end else if (addr_type == `BPF_IND) begin //packet memory, indirect addressing
-		addr_sel = `PACK_ADDR_IND;
-		packet_mem_rd_en = 1'b1;
-		//transfer size already taken care of
-			
-		next_state = write_mem_to_X;
-	end else if (addr_type == `BPF_MSH) begin //That weird MSH instruction
-		addr_sel = `PACK_ADDR_ABS;
-		packet_mem_rd_en = 1'b1;
-		//transfer size already taken care of
-			
-		next_state = msh_write_mem_to_X;
-	end else begin
-		//This is an error
-		next_state = reset;
-	end
+//Does this use the immediate, packet memory, scratch memory, or length?
+if (addr_type == `BPF_IMM) begin //immediate
+	X_sel = `X_SEL_IMM;
+	X_en = 1'b1;
+		
+	next_state = fetch;
+end else if (addr_type == `BPF_MEM) begin //scratch memory
+	//Note that datapath already takes care of regfile address
+	X_sel = `X_SEL_MEM;
+	X_en = 1'b1;
+		
+	next_state = fetch; //We can get away with this because I'm using
+	//distributed RAM ("asynchronous" reads) in the register file
+	//That is, I don't need to wait a clock cycle for the data to be
+	//ready.
+end else if (addr_type == `BPF_LEN) begin
+	X_sel = `X_SEL_LEN;
+	X_en = 1'b1;
+		
+	next_state = fetch;
+end else if (addr_type == `BPF_ABS) begin //packet memory, absolute addressing
+	addr_sel = `PACK_ADDR_ABS;
+	packet_mem_rd_en = 1'b1;
+	//transfer size already taken care of
+		
+	next_state = write_mem_to_X;
+end else if (addr_type == `BPF_IND) begin //packet memory, indirect addressing
+	addr_sel = `PACK_ADDR_IND;
+	packet_mem_rd_en = 1'b1;
+	//transfer size already taken care of
+		
+	next_state = write_mem_to_X;
+end else if (addr_type == `BPF_MSH) begin //That weird MSH instruction
+	addr_sel = `PACK_ADDR_ABS;
+	packet_mem_rd_en = 1'b1;
+	//transfer size already taken care of
+		
+	next_state = msh_write_mem_to_X;
+end else begin
+	//This is an error
+	next_state = reset;
+end
+```
 
 [TODO: talk about the above code]
