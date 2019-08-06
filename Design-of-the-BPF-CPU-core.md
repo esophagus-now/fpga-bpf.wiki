@@ -1,4 +1,4 @@
-# Formal Methods and Literate Programming
+## Intro: Formal Methods and Literate Programming
 
 I've discovered a few mistakes in my controller for the BPF CPU.
 
