@@ -1,10 +1,12 @@
-# Datapath and FSM for the BPF CPU
+# Formal Methods and Literate Programming
 
 I've discovered a few mistakes in my controller for the BPF CPU.
 
 Although I'm tracking them down using simulations (and fixing them one by one) there's no real guarantee that I will find all bugs that way.
 
 One approach would be to use formal methods to "prove" that there are no more bugs. However, formal methods are only as good as your own formal specification (and what if there are bugs in your spec?). Anyway, I decided to use a different method for "proving" that my design is bug free: explaining it.
+
+## Datapath
 
 First, let's look at a schematic of the processor datapath. Below is my own drawing that I was referencing.
 
