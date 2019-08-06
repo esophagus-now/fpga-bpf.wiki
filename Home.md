@@ -6,6 +6,12 @@ Shown below is a high-level diagram which should help explain what each file in 
 
 Refer to the comments at the top of each file for more details on each particular block.
 
+## More detailed high-level picture
+
+The only error in the above diagram is that it only shows two memory buffers inside `packetmem.v`. In fact, I upgraded this to three buffer, and put together quite a bit of glue logic to make it happen. This diagram adds in all that extra detail:
+
+![Detailed high level picture](https://github.com/esophagus-now/fpga-bpf/raw/nodiv/Figures/Verilog%20Modules%20(detailed).png)
+
 # System-level Dataflow Graph
 
 This is a diagram I drew a while ago when I was first writing the Verilog code. Basically, it shows how multiple BPFVM cores can each be "snooping" on different connections in the FPGA, and all of them forwarding accepted packets to a central location (such as an ethernet controller or off-chip memory):
@@ -27,13 +33,3 @@ Each "agent" (i.e. the snooper, CPU, or forwarder) has a small FIFO queue of buf
 Actually, I spent a long time coming up with this. I had about 5 fairly different ideas for implementing the arbitration logic, and in the end I picked the job queue method since it was the simplest to understand (and thus had a good chance of being the most efficient).
 
 Note that in theory, since each buffer appears exactly once, there are only 60 possible arrangements for the jobs in the queues. This means that there might be some super-slick state machine you could make with only 6 bits of state. However, it's unlikely that it would use any less area; the only way it would be more efficient is if the next-state and output logic had some really clean implementation.
-
-# Channel-level Detailed look at "Pipelining"
-
-**NOT PART OF THE DESIGN YET**
-
-This is a very rough draft of how the different modules should be pipelined. I basically drew this to help me make the next round of changes to the code. Specifically, the snooper is sourcing data into the channel pipeline, and if neither the ping or pong buffer is available for writing (for example if the CPU is taking a really long time) then the packet is dropped.
-
-![](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/Channel-level%20pipeline.png)
-
-Again, this is a very early draft. Some of these details may need to change.
