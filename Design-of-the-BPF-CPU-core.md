@@ -22,7 +22,7 @@ Now, one thing that has always confused me is that processors have a separate "d
 
 ### Everything except the complicated logic
 
-The following code is taken from `bpfvm_ctrl.v` and should represent the FSM diagram from above.
+The following code is taken from the old version of `bpfvm_ctrl.v` and should represent the FSM diagram from above. Note that I rewrote it in a different style, which helped Vivado synthesize a more efficient circuit with far less "incidental" logic. At some point I need to bite the bullet and add a discussion of the new code to this page...
 
 ```verilog
 always @(posedge clk) begin
@@ -74,7 +74,7 @@ always @(*) begin
 	endcase
 end    
 ```
-The bit that says `<<<COMPLICATED LOGIC>>>` is almost 200 lines of spaghetti code needed to write that big table in Verilog. But with that hidden away, we can take a look at what's in here, and make sure it matches the FSM diagram.
+The bit that says `<<<COMPLICATED LOGIC>>>` is almost 200 lines of spaghetti code. But with that hidden away, we can take a look at everything else, and make sure it matches the FSM diagram.
 
 First, we have an `always @(posedge clk)` block that updates the state at each clock cycle. As you can see, I haven't bothered with the reset logic yet, but I'll have to do it eventually.
 
@@ -89,9 +89,11 @@ Now we go into the `case(state)` statement.
 - If we are in the `write_mem_to_X` state, we select the packet memory on X's multiplexer and set `X_en` high. By the next clock cycle, `X` will have the correct value. We could apply the same fetching optimization here.
 - If we are in the `msh_write_mem_to_X` state, we select the `(packet memory & 0xF) << 2` input on X's multiplexer and set `X_en` high. By the next clock cycle, `X` will have the correct value. We could apply the same fetching optimization here. No, I don't know why this is a separate instruction.
 
-### The complicated logic
+### The complicated logic, Part 1 of 3: State transition table for `current state = decode`
 
-A summary of the "complicated outputs" and the next state logic is given in the following table
+A summary of the "complicated outputs" and the next state logic is given in the following table. This represents what the FSM should do in the "`decode`" state. 
+
+(Note: this is a regular state transition table, but where I haven't shown "current state" as one of the columns. This is because it's always `decode`; the other members of the state transition table are described in the immediately preceding section).
 
 | Opcode class | Params | Outputs                                                                                            | Next State         | Comments                                      |
 |--------------|--------|----------------------------------------------------------------------------------------------------|--------------------|-----------------------------------------------|
@@ -128,7 +130,11 @@ A summary of the "complicated outputs" and the next state logic is given in the 
 |              | TXA    | A_sel = X; A_en = 1;                                                                               | fetch              | A = x                                         |
 
 
-So yeah it's pretty messy. But, as far as I know there isn't really a much better to do it, so our job now is to go through the Verilog and make sure that what we wrote corresponds to what we want. Remember the `<<<COMPLICATED LOGIC>>>` stuff? Well, it looks like this:
+So yeah it's pretty messy. But, as far as I know there isn't really a much better to do it, so our job now is to go through the Verilog and make sure that what we wrote corresponds to what we want. 
+
+### The complicated logic, Part 2 of 3: Comparing Verilog code to state transition table
+
+This next code excerpt is meant to be "copy-pasted" into the previous excerpt.
 
 ```verilog
 <<<COMPLICATED LOGIC>>> = 
@@ -220,7 +226,18 @@ case (opcode_class)
 endcase
 ```
 
-[TODO: talk about the above code]
+In the above code, I've separated out the most complicated parts (which have to do with `LD` and `LDX` instructions. These parts are given below, but I wanted to start with the simpler stuff.
+
+I recommend duplicating this webpage in another window, and reading the following text side-by-side with the state transition table. (I mean, that's what I did in order to write it in the first place).
+
+ - **`ST`**: Here, we want to store the contents of `A` into the register pointed at by the lower 4 bits of the immediate. The datapath already wires in the address to the register file. We need to select the right value for `idata`, and enable writing. Since the write will happen at the next clock edge, we can go to the fetch state.
+ - **`STX`**: Exactly the same as `ST`, but we will select `X` isntead.
+ - **`ALU`**: Here, we want to use bits 7-4 in the opcode as the `op_sel` on the ALU. The datapath already takes care of this. We also want to use bit `3` to select the `B` operand (which can be `X` or the immediate). Once again, the datapath takes care of this. At this point, I made a very questionable design decision: my ALU does not support any multi-cycle operations (yet). So, we select `ALU_out` as the input to `A` and assert `A`'s write enable. The next cycle is fetch.
+ - **`JMP`**: 
+
+[TODO: finish this? I mean, I'm really starting to wonder if it's worth the trouble. Not to mention that I pretty much rewrote the entire controller since I started writing this documentation...]
+
+### The complicated logic, Part 3 of 3: Last part of Verilog code for state transition table
 
 And finally, here are the last few bits of code needed to finish the controller:
 
