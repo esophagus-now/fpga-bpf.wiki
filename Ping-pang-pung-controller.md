@@ -1,3 +1,5 @@
+[TODO: Add pictures, make text clearer, etc...]
+
 # Ping-pang-pung controller in `packetmem.v`
 
 This was an ordeal. Every time I thought I had it completely figured out, another irritating detail would come up. Anyway, I ended up having to make quite a few Verilog modules; `packetmem.v` was much harder to do than the BPF CPU itself. Well, anyway, here's a picture showing how all the different parts are connected:
