@@ -10,7 +10,7 @@ One approach would be to use formal methods to "prove" that there are no more bu
 
 First, let's look at a schematic of the processor datapath. Below is my own drawing that I was referencing.
 
-![BPF CPU Datapath](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/Verilog%20Modules%20(detailed).png)
+![BPF CPU Datapath](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/BPF%20CPU%20Datapath.png)
 
 ## Controller FSM
 
