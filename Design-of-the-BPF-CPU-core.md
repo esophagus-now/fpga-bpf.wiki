@@ -10,13 +10,13 @@ One approach would be to use formal methods to "prove" that there are no more bu
 
 First, let's look at a schematic of the processor datapath. Below is my own drawing that I was referencing.
 
-![BPF CPU Datapath](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/BPF%20CPU%20Datapath.png)
+![BPF CPU Datapath](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/BPF%20CPU%20Datapath.png?)
 
 ## Controller FSM
 
 The controller is a simple-ish FSM which correctly sets all the select and enable lines in the datapath, depending on the instruction. Here is a quick-n-dirty drawing of the state transition diagram:
 
-![Ugly state diagram](https://github.com/esophagus-now/fpga-bpf/raw/nodiv/Figures/BPF%20CPU%20State%20diagram.png)
+![Ugly state diagram](https://github.com/esophagus-now/fpga-bpf/raw/nodiv/Figures/BPF%20CPU%20State%20diagram.png?)
 
 Now, one thing that has always confused me is that processors have a separate "decode" state. So, in my controller, the state which I call "decode" actually performs the first step of the instruction that was just fetched. 
 
