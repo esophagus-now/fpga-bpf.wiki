@@ -1,6 +1,6 @@
 # What this wiki is
 
-I'm working on filling this wiki with information on how the design works. My goal is to make it somewhat possible to understand the code I wrote to make this project work.
+I'm working on filling this wiki with information on the design. My goal is to make it somewhat possible to understand the code I wrote to make this project work.
 
 Maybe in the future (when the design is more stable and battle-tested) I'll start adding instructions for actually using the design.
 
