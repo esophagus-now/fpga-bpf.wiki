@@ -4,6 +4,15 @@ I'm working on filling this wiki with information on the design. My goal is to m
 
 Maybe in the future (when the design is more stable and battle-tested) I'll start adding instructions for actually using it.
 
+## Terminology
+
+- **BPF CPU**: The actual CPU that reads and executes packet filter code
+- **Packet memory**: The buffers used to store packets while the CPU decides whether or not to accept them
+- **Code memory**: Read only memory which stores the packet filter code (note: it's only read-only for the CPU; there is a write interface to allow a user to change the filter at runtime)
+- **BPF VM**: The CPU, packet memory, and code memory. Essentially, this has an interface for uploading new filter code, writing new packets, and reading out accepted packets.
+- **Snooper**: A circuit (external to the BPF VM) which looks at wires in an FPGA and writes relevant data into packet memory
+- **Forwarder**: A circuit (external to the BPF VM) which reads accepted packets from packet memory and sends them somewhere else (such as over the network or into off-chip memory)
+
 ## High-level picture
 
 Shown below is a high-level diagram which should help explain what each file in the design is used for:
@@ -11,6 +20,8 @@ Shown below is a high-level diagram which should help explain what each file in 
 ![](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/Verilog%20Modules.png?)
 
 Refer to the comments at the top of each file for more details on each particular block.
+
+Note that there are three memory buffers in the packet memory. This is because I have three "agents": the snooper, the BPF CPU, and the forwarder. To allow (the chance for) all three to run in parallel, I need three separate buffers which I call ping, pang, and pung.
 
 ## More detailed high-level picture
 
