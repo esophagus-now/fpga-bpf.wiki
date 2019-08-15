@@ -23,6 +23,8 @@ Refer to the comments at the top of each file for more details on each particula
 
 Note that there are three memory buffers in the packet memory. This is because I have three "agents": the snooper, the BPF CPU, and the forwarder. To allow (the chance for) all three to run in parallel, I need three separate buffers which I call ping, pang, and pung.
 
+I did my best to explain the inner workings of the BPF CPU on the "Design of the BPF CPU" page. The fairly messy logic needed to arbitrate the memory buffers is explained in more detail on the "Ping Pang Pung Controller" page. Finally, I'm trying to maintain a page of important little details that don't really belong anywhere else.
+
 ## More detailed high-level picture
 
 Open this image in a new tab to zoom in
