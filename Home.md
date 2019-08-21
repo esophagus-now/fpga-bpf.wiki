@@ -29,4 +29,4 @@ I did my best to explain the inner workings of the BPF CPU on the "Design of the
 
 Open this image in a new tab to zoom in
 
-![Detailed high level picture](https://github.com/esophagus-now/fpga-bpf/raw/nodiv/Figures/Verilog%20Modules%20(detailed).png?)
+![Detailed high level picture](https://github.com/esophagus-now/fpga-bpf/raw/master/Figures/Verilog%20Modules%20(detailed).png?)
